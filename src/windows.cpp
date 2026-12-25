@@ -127,6 +127,15 @@ void Windows::close(QObject *window) {
     }
 }
 
+void Windows::closeAll() {
+    // Closing a window takes it off the list.
+    const QList<Window> open = m_windows;
+    for (const Window &w : open) {
+        if (auto *window = qobject_cast<QQuickWindow *>(w.main.item))
+            window->close();
+    }
+}
+
 Windows::Window *Windows::find(QObject *window) {
     for (Window &w : m_windows)
         if (w.main.item == window)

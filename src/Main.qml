@@ -124,6 +124,9 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: win.helpVisible; onActivated: win.helpVisible = false }
     Shortcut { sequence: "Ctrl+Alt+N"; enabled: !win.typing; onActivated: win.openSplit() }
     Shortcut { sequence: "Ctrl+W"; enabled: win.split && !win.rightPane.modalOpen && !(win.activePane && win.activePane.modalOpen); onActivated: win.closeSplit() }
+    // Not Qt.quit(), which would cut off a copy under way. A file chooser
+    // only cancels itself: other apps' dialogs share its process.
+    Shortcut { sequence: "Ctrl+Q"; onActivated: chooser ? win.close() : windows.closeAll() }
     // Tab moves the keyboard: sidebar, left pane and its details column
     // (while there's an app to pick there), right pane and its details, and
     // around. Shift+Tab goes back.
