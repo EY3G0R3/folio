@@ -18,8 +18,16 @@ FocusScope {
     // column out of view (#243), as long as two columns still fit a readable row.
     readonly property int columnWidth: {
         const preferred = Math.round(260 * theme.textScale)
-        if (typeof chooser === "undefined" || !chooser || flick.width <= 1)
+        if (flick.width <= 1)
             return preferred
+        if (typeof chooser === "undefined" || !chooser) {
+            // Grow to show long names, but only into room that would not
+            // push out the parent, this folder, or what's right of it.
+            const room = flick.width - minDetailsWidth
+            const cols = Math.max(1, Math.min(2, Math.floor(room / (preferred + 1))))
+            const most = Math.floor(Math.min(room / cols, flick.width / (cols + 1))) - 1
+            return Math.max(preferred, Math.min(Math.round(400 * theme.textScale), most))
+        }
         const minReadable = 172 + Math.round(20 * zoom * theme.textScale) + Math.round(14 * theme.textScale)
         const half = Math.floor((flick.width - 1) / 2)
         if (half >= minReadable)
@@ -48,7 +56,7 @@ FocusScope {
     // when details can show. Depends only on viewport width, never on whether
     // the selection is a folder, a file, or empty — so clicking items or empty
     // space in `here` never bounces `here` sideways.
-    readonly property int fitCols: Math.max(1, Math.floor((flick.width - minDetailsWidth) / columnStep))
+    readonly property int fitCols: Math.max(1, Math.floor((flick.width - Math.max(minDetailsWidth, columnWidth)) / columnStep))
     // When showing a file's details, let the flexible details column absorb
     // the room right of the visible whole columns (ancestors + here) that fit
     // beside minDetailsWidth, aligning the viewport to whole column boundaries

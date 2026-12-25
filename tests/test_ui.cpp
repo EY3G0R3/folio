@@ -540,7 +540,7 @@ private slots:
         component.setData(R"(
             import QtQuick
             Window {
-                width: 640; height: 480; visible: true
+                width: 1210; height: 480; visible: true
                 FolderColumns { anchors.fill: parent }
             }
         )", QUrl::fromLocalFile(sourceFolder() + "/SpringShiftTest.qml"));
@@ -927,7 +927,7 @@ private slots:
         component.setData(R"(
             import QtQuick
             Window {
-                width: 1200; height: 480; visible: true
+                width: 1210; height: 480; visible: true
                 FolderColumns { id: folderView; anchors.fill: parent; Component.onCompleted: focusView() }
                 function startAt(path) { folderView.startAt(path) }
                 function scrolled() {
@@ -949,20 +949,20 @@ private slots:
         // Dropbox from the sidebar: home's column is out of sight.
         QMetaObject::invokeMethod(root.get(), "startAt", Q_ARG(QVariant, dropbox));
         backend.navigate(dropbox);
-        QTRY_COMPARE(scrolled(), 261.0);
+        QTRY_COMPARE(scrolled(), 401.0);
         // Deeper, it stays out of sight.
         backend.navigate(dropbox + "/Audio");
-        QTRY_COMPARE(scrolled(), 261.0);
+        QTRY_COMPARE(scrolled(), 401.0);
         // Back up to Dropbox and then home, it's shown again.
         backend.goUp();
-        QTRY_COMPARE(scrolled(), 261.0);
+        QTRY_COMPARE(scrolled(), 401.0);
         backend.goUp();
         QTRY_COMPARE(scrolled(), 0.0);
         // Picking where it already is starts there too.
         backend.navigate(dropbox);
         QTRY_COMPARE(scrolled(), 0.0);
         QMetaObject::invokeMethod(root.get(), "startAt", Q_ARG(QVariant, dropbox));
-        QTRY_COMPARE(scrolled(), 261.0);
+        QTRY_COMPARE(scrolled(), 401.0);
     }
 
     // A click on a folder in the last column, the one showing what's inside
@@ -2939,7 +2939,7 @@ private slots:
         component.setData(R"(
             import QtQuick
             Window {
-                width: 1000; height: 400; visible: true
+                width: 1420; height: 400; visible: true
                 property alias cursor: folderView.currentIndex
                 property string menuFor: ""
                 FolderColumns { id: folderView; anchors.fill: parent; Component.onCompleted: focusView()
@@ -2999,7 +2999,7 @@ private slots:
         };
         // A folder on the way here (many, column 2 after home's) and what's
         // inside the selected folder (the last column).
-        for (const QPoint at : {QPoint(390, 200), QPoint(910, 200)}) {
+        for (const QPoint at : {QPoint(600, 200), QPoint(1330, 200)}) {
             QTRY_VERIFY(!nameAt(at).isEmpty());
             const QString expected = nameAt(at);
             root->setProperty("menuFor", QString());
@@ -3650,21 +3650,21 @@ private slots:
                      qPrintable(QString("narrow folder: here=[%1,%2] in [0,%3]")
                                     .arg(xInColumns(here)).arg(xInColumns(here) + here->width()).arg(columns->width())));
 
-        // 2. Medium viewport (~684 px, default 875x600 chooser minus sidebar):
+        // 2. Medium viewport (~821 px, default 875x600 chooser minus sidebar):
         // detailsColumn fits beside `here`, fills the remaining width, and
         // scrolls past the ancestor column completely instead of leaving a
         // half-clipped fragment beside the sidebar.
-        window->resize(684, 500);
+        window->resize(821, 500);
         root->setProperty("cursor", fileRow);
         QTRY_VERIFY(detailsItem() && detailsItem()->isVisible());
-        QTRY_COMPARE(detailsItem()->width(), 684.0 - 261.0);
-        QTRY_VERIFY2(mirrored ? qAbs(xInColumns(here) + here->width() - 684.0) < 1.0
+        QTRY_COMPARE(detailsItem()->width(), 821.0 - 401.0);
+        QTRY_VERIFY2(mirrored ? qAbs(xInColumns(here) + here->width() - 821.0) < 1.0
                               : qAbs(xInColumns(here)) < 1.0,
                      qPrintable(QString("medium: here=[%1,%2]").arg(xInColumns(here)).arg(xInColumns(here) + here->width())));
         QQuickItem *ancestor = nullptr;
         QTRY_VERIFY((ancestor = findList(home.path())) != nullptr);
         if (mirrored)
-            QTRY_VERIFY2(xInColumns(ancestor) >= 684.0 - 0.5,
+            QTRY_VERIFY2(xInColumns(ancestor) >= 821.0 - 0.5,
                          qPrintable(QString("medium rtl ancestor clipped at x=%1").arg(xInColumns(ancestor))));
         else
             QTRY_VERIFY2(xInColumns(ancestor) + ancestor->width() <= 0.5,
@@ -3672,20 +3672,20 @@ private slots:
 
         // Scrolling back to the oldest ancestor still brings it fully into view.
         QMetaObject::invokeMethod(root.get(), "scrollOldest");
-        QTRY_VERIFY2(xInColumns(ancestor) >= -0.5 && xInColumns(ancestor) + ancestor->width() <= 684.5,
+        QTRY_VERIFY2(xInColumns(ancestor) >= -0.5 && xInColumns(ancestor) + ancestor->width() <= 821.5,
                      qPrintable(QString("scrolled ancestor=[%1,%2]").arg(xInColumns(ancestor)).arg(xInColumns(ancestor) + ancestor->width())));
 
-        // 3. Wide viewport (~1089 px, default 1280 window minus sidebar):
+        // 3. Wide viewport (~1609 px, default 1280 window minus sidebar):
         // ancestor + here + detailsColumn all fit whole without clipping.
-        window->resize(1089, 500);
+        window->resize(1609, 500);
         QTRY_VERIFY(detailsItem() && detailsItem()->isVisible());
-        QTRY_COMPARE(detailsItem()->width(), 1089.0 - 2.0 * 261.0);
-        QTRY_VERIFY2(xInColumns(ancestor) >= -0.5 && xInColumns(ancestor) + ancestor->width() <= 1089.5,
+        QTRY_COMPARE(detailsItem()->width(), 1609.0 - 2.0 * 401.0);
+        QTRY_VERIFY2(xInColumns(ancestor) >= -0.5 && xInColumns(ancestor) + ancestor->width() <= 1609.5,
                      qPrintable(QString("wide ancestor=[%1,%2]").arg(xInColumns(ancestor)).arg(xInColumns(ancestor) + ancestor->width())));
 
         // 4. Shrinking back to narrow while `Opens with` in detailsColumn has
         // keyboard focus unloads detailsColumn and returns focus to `here`.
-        window->resize(684, 500);
+        window->resize(821, 500);
         QTRY_VERIFY(detailsItem() && detailsItem()->property("takesKeyboard").toBool());
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
@@ -5128,7 +5128,7 @@ private slots:
             import QtQuick
             Window {
                 property bool mirrored
-                width: 783; height: 480; visible: true
+                width: 1203; height: 480; visible: true
                 property alias cursor: columns.currentIndex
                 Item {
                     anchors.fill: parent
@@ -5159,20 +5159,20 @@ private slots:
             return v.toReal();
         };
 
-        // Pick home/a/b/c so hidden = 3 (hiddenWidth = 783) and flick.contentWidth
+        // Pick home/a/b/c so hidden = 3 (hiddenWidth = 1203) and flick.contentWidth
         // is clamped at hiddenWidth + width = 1566.
         QMetaObject::invokeMethod(root.get(), "startAt", Q_ARG(QVariant, deep));
         backend.navigate(deep);
         QTRY_COMPARE(backend.folder()->rowCount(), 1);
-        const qreal clampedWidth = 3 * 261.0 + 783.0;
-        const qreal revealedX = mirrored ? 0.0 : 3 * 261.0;
+        const qreal clampedWidth = 3 * 401.0 + 1203.0;
+        const qreal revealedX = mirrored ? 0.0 : 3 * 401.0;
         QTRY_COMPARE(readReal("contentWidth"), clampedWidth);
         QTRY_COMPARE(readReal("contentX"), revealedX);
 
         // Scroll back to the oldest ancestor, then select `sub` so `inside`
         // appears while flick.contentWidth stays clamped at 1566.
         QMetaObject::invokeMethod(root.get(), "scrollOldest");
-        QTRY_COMPARE(readReal("contentX"), mirrored ? 3 * 261.0 : 0.0);
+        QTRY_COMPARE(readReal("contentX"), mirrored ? 3 * 401.0 : 0.0);
         root->setProperty("cursor", 0);
         QCOMPARE(readReal("contentWidth"), clampedWidth);
         QTRY_COMPARE(readReal("contentX"), revealedX);
@@ -5181,7 +5181,7 @@ private slots:
         // Places::changed on a drive rename/mount update) preserves contentX
         // instead of snapping back to the newest column.
         QMetaObject::invokeMethod(root.get(), "scrollOldest");
-        const qreal oldestX = mirrored ? 3 * 261.0 : 0.0;
+        const qreal oldestX = mirrored ? 3 * 401.0 : 0.0;
         QTRY_COMPARE(readReal("contentX"), oldestX);
         emit places.changed();
         QCoreApplication::processEvents();
@@ -7379,7 +7379,7 @@ private slots:
             Window {
                 id: win
                 property bool mirrored
-                width: 769; height: 500; visible: true
+                width: 821; height: 500; visible: true
                 property alias cursor: columns.currentIndex
                 QtObject {
                     id: mockPane
@@ -7451,7 +7451,7 @@ private slots:
             return columns->property("details").value<QQuickItem *>();
         };
 
-        // 1. Half-screen tiled viewport (769 px): alternating between folder,
+        // 1. Half-screen tiled viewport (821 px): alternating between folder,
         // file, and clicking empty space below the rows must keep `here`
         // completely stationary (never jumping sideways or sliding ancestors in).
         QQuickItem *here = findList(dirB);
@@ -7492,11 +7492,11 @@ private slots:
         QTRY_VERIFY(detailsItem() && detailsItem()->isVisible());
         QCOMPARE(xInColumns(here), anchoredX);
 
-        // 2. Wide viewport (1089 px) 3 levels deep (home/a/b/c): `home` is
+        // 2. Wide viewport (1609 px) 3 levels deep (home/a/b/c): `home` is
         // scrolled past so `a`, `b`, `c` + right slot fit cleanly. Alternating
         // folder/file/empty space in `c` keeps `c` still, and clicking a file
         // in visible ancestor `a` keeps `a` where it was clicked.
-        window->resize(1089, 500);
+        window->resize(1609, 500);
         backend.navigate(dirC);
         QTRY_COMPARE(backend.folder()->rowCount(), 2);
         QTRY_VERIFY((here = findList(dirC)) != nullptr);
@@ -7533,12 +7533,12 @@ private slots:
         QTRY_VERIFY((here = findList(dirA)) != nullptr);
         QCOMPARE(xInColumns(here), ancAX);
         QTRY_VERIFY(detailsItem() && detailsItem()->isVisible());
-        QCOMPARE(detailsItem()->width(), 1089.0 - 261.0);
+        QCOMPARE(detailsItem()->width(), 1609.0 - 401.0);
 
         // 3. Scroll-left, scroll-right, then empty-space deselect keeps `here` still,
         // and a horizontal wheel notch toward older ancestors after deselecting
         // animates cleanly without KineticScroll stopping early (LTR and RTL).
-        window->resize(769, 500);
+        window->resize(821, 500);
         backend.navigate(dirB);
         QTRY_COMPARE(backend.folder()->rowCount(), 2);
         QTRY_VERIFY((here = findList(dirB)) != nullptr);
@@ -7634,7 +7634,7 @@ private slots:
             import QtQuick
             Window {
                 id: win
-                width: 1089
+                width: 1609
                 height: 500
                 visible: true
                 property bool mirrored: false
@@ -7788,7 +7788,7 @@ private slots:
         // 4. Clicking empty space in an ancestor column (even when contentWidth
         // shrinks during navigation in RTL) focuses that ancestor with no
         // selection and keeps it stationary in both LTR and RTL.
-        window->resize(769, 500);
+        window->resize(821, 500);
         backend.navigate(dirC);
         QTRY_COMPARE(backend.folder()->rowCount(), 3);
         QTRY_VERIFY((here = findList(dirC)) != nullptr);
@@ -7804,7 +7804,7 @@ private slots:
                    && !item->inherits("QQuickListView");
         });
         QVERIFY(flick);
-        const qreal ancAFrom = 261.0;
+        const qreal ancAFrom = 401.0;
         const qreal most = qMax(0.0, flick->property("contentWidth").toReal() - flick->width());
         flick->setProperty("contentX", mirrored ? most - ancAFrom : ancAFrom);
         QCoreApplication::processEvents();
@@ -7824,7 +7824,7 @@ private slots:
         QVERIFY(!detailsItem());
 
         // 5. Double-clicking a folder in an ancestor column selects then enters it.
-        window->resize(1089, 500);
+        window->resize(1609, 500);
         backend.navigate(dirC);
         QTRY_COMPARE(backend.folder()->rowCount(), 3);
         QTRY_VERIFY((ancA = findList(dirA)) != nullptr);
@@ -7897,6 +7897,7 @@ private slots:
         // Scroll so `ancA` sits on the trailing half of the narrow viewport where
         // promoting it + revealing `inside` (`dirB`) has to scroll `ancA` toward
         // the leading edge, moving `inside` under the pointer's screen position.
+        QTest::qWait(50); // let the reveal queued by the resize run
         const qreal shiftedFrom = 0.0;
         const qreal narrowMost = qMax(0.0, flick->property("contentWidth").toReal() - flick->width());
         flick->setProperty("contentX", mirrored ? narrowMost - shiftedFrom : shiftedFrom);
@@ -7911,8 +7912,8 @@ private slots:
 
         // 11. Clicking empty space in a column whose folder was removed on disk
         // preserves the current folder and selection.
-        window->resize(1089, 500);
-        QTRY_COMPARE(flick->width(), 1089.0);
+        window->resize(1609, 500);
+        QTRY_COMPARE(flick->width(), 1609.0);
         backend.navigate(dirC);
         QTRY_COMPARE(backend.folder()->rowCount(), 3);
         QTRY_VERIFY((here = findList(dirC)) != nullptr);
@@ -7945,8 +7946,8 @@ private slots:
 
         // 13. Double-clicking an ancestor folder when promotion exposes blank
         // viewport space under the pointer still opens that folder.
-        window->resize(700, 500);
-        QTRY_COMPARE(flick->width(), 700.0);
+        window->resize(821, 500);
+        QTRY_COMPARE(flick->width(), 821.0);
         backend.navigate(dirC);
         QTRY_COMPARE(backend.folder()->rowCount(), 2);
         const qreal wideMost = qMax(0.0, flick->property("contentWidth").toReal() - flick->width());
@@ -7955,12 +7956,12 @@ private slots:
         QTRY_VERIFY((ancB = findList(dirB)) != nullptr);
         QQuickItem *cInB = nullptr;
         QTRY_VERIFY((cInB = findRow(ancB, dirC)) != nullptr);
-        // Click the visible leading slice of `ancB` (around x ~ 562 in a 700 px
-        // viewport); promoting `ancB` moves `ancB` + `inside` to [0, 521], exposing
-        // blank viewport space at x ~ 562 for the second tap.
-        const qreal cInBLocalX = mirrored ? cInB->width() - 40.0 : 40.0;
+        // Click the visible leading slice of `ancB` (around x ~ 817 in an 821 px
+        // viewport); promoting `ancB` moves `ancB` + `inside` to [0, 801], exposing
+        // blank viewport space at x ~ 817 for the second tap.
+        const qreal cInBLocalX = mirrored ? cInB->width() - 15.0 : 15.0;
         const QPoint blankTapPt = cInB->mapToScene(QPointF(cInBLocalX, cInB->height() / 2)).toPoint();
-        QVERIFY(blankTapPt.x() >= 0 && blankTapPt.x() < 700);
+        QVERIFY(blankTapPt.x() >= 0 && blankTapPt.x() < 821);
         // Send the two taps separately so we verify Tap 1 actually promoted `dirB`
         // and shifted `row` away from `blankTapPt` into blank viewport space.
         QTest::mouseClick(window, Qt::LeftButton, {}, blankTapPt);
@@ -7990,8 +7991,8 @@ private slots:
         QVERIFY(QDir().mkpath(dirTallTarget));
         for (int i = 0; i < 25; ++i)
             write(home.filePath(QString("tall/file-%1.txt").arg(i, 2, 10, QLatin1Char('0'))), "x");
-        window->resize(1089, 320);
-        QTRY_COMPARE(flick->width(), 1089.0);
+        window->resize(1609, 320);
+        QTRY_COMPARE(flick->width(), 1609.0);
         backend.navigate(dirTallTarget);
         QTRY_VERIFY((here = findList(dirTallTarget)) != nullptr);
         QQuickItem *ancTall = nullptr;

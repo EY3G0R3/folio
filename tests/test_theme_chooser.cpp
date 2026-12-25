@@ -1964,7 +1964,7 @@ private slots:
 
         // Wide enough for both split panes to fit 3 columns + PreviewPane
         // (3 * 261 + 300 = 1083 px per pane) once revealEnd lays out the row.
-        FolioWindowFixture f(dir.path(), parentDir, QStringLiteral("columns"), QSize(2400, 640), 2, 900);
+        FolioWindowFixture f(dir.path(), parentDir, QStringLiteral("columns"), QSize(3600, 640), 2, 900);
         QVERIFY(f.ready);
 
         const auto findRowInColumn = [&](const QString &folderPath, const QString &itemPath) -> QQuickItem * {
