@@ -346,6 +346,7 @@
   "Previewing PDFs needs Qt PDF, from the qt6-webengine package.": "Previewing PDFs needs Qt PDF, from the qt6-webengine package.",
   "Previous (%1)": "Previous (%1)",
   "Previous / next file": "Previous / next file",
+  "Quit": "Quit",
   "Recents": "Recents",
   "Redid compressing into %1.": "Redid compressing into %1.",
   "Redid copying %Ln items.": {

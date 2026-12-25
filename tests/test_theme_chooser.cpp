@@ -1952,6 +1952,72 @@ private slots:
         QVERIFY2(bindingWarnings.isEmpty(), qPrintable(bindingWarnings.join("\n")));
     }
 
+    void ctrlQClosesEveryWindowButOnlyItsOwnChooser()
+    {
+        QTemporaryDir home, pluginsDir;
+        QVERIFY(home.isValid());
+        write(home.filePath("a.txt"), "alpha");
+
+        Theme theme(home.filePath("theme"));
+        Places places(home.path());
+        Plugins plugins("en", {pluginsDir.path()}, home.filePath("folio.conf"));
+        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
+        write(home.filePath("language"), "en\n");
+        Translator translator(home.filePath("language"));
+
+        QQmlEngine engine;
+        engine.addImageProvider("thumb", new ThumbnailProvider(&thumbnails));
+        engine.addImageProvider("plugin-icon", new PluginIconProvider);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("places", &places);
+        engine.rootContext()->setContextProperty("plugins", &plugins);
+
+        Windows windows(&engine, &plugins, &places);
+        const auto opened = [&](Backend *backend) -> QQuickWindow * {
+            for (QWindow *each : QGuiApplication::topLevelWindows()) {
+                if (qmlContext(each) && qmlContext(each)->contextProperty("backend").value<Backend *>() == backend)
+                    return qobject_cast<QQuickWindow *>(each);
+            }
+            return nullptr;
+        };
+        const auto pressCtrlQ = [](QQuickWindow *window) {
+            window->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(window));
+            QTRY_VERIFY(window->property("settled").toBool());
+            QTest::keyClick(window, Qt::Key_Q, Qt::ControlModifier);
+        };
+
+        QPointer<QQuickWindow> first(opened(windows.open(home.path())));
+        QPointer<QQuickWindow> second(opened(windows.open(home.path())));
+        QVERIFY(first && second);
+
+        // A chooser answers one app; the others' windows stay.
+        ChooserRequest req;
+        req.mode = ChooserRequest::Save;
+        req.title = "Quit check";
+        req.folder = home.path();
+        req.name = "draft.txt";
+        int answers = 0;
+        uint answer = 0;
+        auto *dialog = new ChooserDialog(req, ":1.1", [&](uint response, const QVariantMap &) { ++answers; answer = response; });
+        Backend *chooserBackend = windows.open(req.folder, {}, dialog);
+        QVERIFY(chooserBackend);
+        dialog->setParent(chooserBackend);
+        QPointer<QQuickWindow> choosing(opened(chooserBackend));
+        QVERIFY(choosing);
+        pressCtrlQ(choosing);
+        QTRY_VERIFY(!choosing);
+        QTRY_COMPARE(answers, 1);
+        QCOMPARE(answer, 1u);
+        QVERIFY(first && second);
+
+        // Elsewhere it closes every window, not just the one in use.
+        pressCtrlQ(second);
+        QTRY_VERIFY(!first && !second);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+
     void clickingColumnsAncestorOrInsideFocusesPane()
     {
         QTemporaryDir dir;

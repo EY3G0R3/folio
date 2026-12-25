@@ -44,6 +44,8 @@ public:
     // put on the right.
     Q_INVOKABLE QObject *openSplit(QObject *window, const QString &folder);
     Q_INVOKABLE void closeSplit(QObject *window);
+    // Closes every window, which quits once running file work is done.
+    Q_INVOKABLE void closeAll();
 
 private:
     struct Pane {
