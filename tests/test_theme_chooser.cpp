@@ -192,7 +192,8 @@ private slots:
         QString other;
         for (const QString &family : QFontDatabase::families())
             if (family.compare(before, Qt::CaseInsensitive) != 0 && !generic.contains(family.toLower())
-                && Theme::resolveFamily(family) == family) {
+                // QFont drops the quotes some families have in their names.
+                && QFont(family).family() == family && Theme::resolveFamily(family) == family) {
                 other = family;
                 break;
             }

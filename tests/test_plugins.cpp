@@ -20,10 +20,15 @@ static QStringList namesOf(const QVariantList &list)
     return names;
 }
 
-// One of the bundled plugins, read with PATH as it is.
+// One of the bundled plugins, read with PATH as it is. Read from a copy, as
+// a checkout made with umask 002 is group-writable, and so not trusted.
 static Plugins::Manifest bundledPlugin(const QString &id)
 {
-    for (const auto &m : Plugins::read({bundled()}, "en"))
+    static const QTemporaryDir copy;
+    static const int copied = QProcess::execute("/bin/cp", {"-r", bundled() + "/.", copy.path()});
+    if (copied != 0)
+        qWarning("the bundled plugins couldn't be copied");
+    for (const auto &m : Plugins::read({copy.path()}, "en"))
         if (m.id == id)
             return m;
     return {};

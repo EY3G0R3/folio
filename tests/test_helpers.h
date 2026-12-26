@@ -26,6 +26,7 @@
 #include <functional>
 #include <memory>
 #include <signal.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "backend.h"
@@ -697,6 +698,9 @@ protected:
 protected slots:
     void initTestCase()
     {
+        // Plugins others may change aren't run, so what the tests write must
+        // not be group-writable, whatever umask they were started with.
+        ::umask(022);
         qmlRegisterType<FolderModel>("Folio", 1, 0, "FolderModel");
         qmlRegisterType<DragPicture>("Folio", 1, 0, "DragPicture");
         qmlRegisterType<KineticScroll>("Folio", 1, 0, "KineticScroll");
