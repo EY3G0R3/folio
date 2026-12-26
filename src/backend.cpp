@@ -731,9 +731,11 @@ void Backend::describe(const QVariantMap &item, bool inTrash) {
         // thread of their own, and the rest of what's read never waits on one.
         if (!isArchive || hasCachedText)
             return;
+        // Quitting, one gets a second to stop bsdtar and finish.
         static QThreadPool *const listing = [] {
-            auto *pool = new QThreadPool;
+            static QThreadPool *const pool = new QThreadPool;
             pool->setMaxThreadCount(1);
+            qAddPostRoutine([] { pool->waitForDone(1000); });
             return pool;
         }();
         auto *names = new QFutureWatcher<QPair<QString, bool>>(this);
@@ -767,11 +769,13 @@ void Backend::describe(const QVariantMap &item, bool inTrash) {
     // readings get a few threads of their own: moving across folders on a
     // mount that stopped answering leaves reads stuck, and in the shared
     // pool they'd keep any folder from being listed. Never torn down, so a
-    // stuck one can't keep Folio from quitting either. A file its extension
-    // could not name has its type read from what it holds.
+    // stuck one can't keep Folio from quitting either: a reading gets a
+    // second to finish, before the static data it uses is destroyed. A file
+    // its extension could not name has its type read from what it holds.
     static QThreadPool *const reading = [] {
-        auto *pool = new QThreadPool;
+        static QThreadPool *const pool = new QThreadPool;
         pool->setMaxThreadCount(4);
+        qAddPostRoutine([] { pool->waitForDone(1000); });
         return pool;
     }();
     watcher->setFuture(QtConcurrent::run(reading, [path, kind, mime, extension, knownInvalidLink, inTrash, latest = m_describing, generation] {

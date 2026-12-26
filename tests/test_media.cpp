@@ -1223,6 +1223,87 @@ private slots:
         QCOMPARE(shown.last(), QString("…"));
     }
 
+    void quittingLetsTheDetailsBeRead()
+    {
+        // The reading uses static data, which must not go away under it. This
+        // test runs itself again, and that process quits during a reading: of
+        // a pipe, which lasts until this process closes its end.
+        const QString folder = qEnvironmentVariable("FOLIO_TEST_DETAILS_READ");
+        if (!folder.isEmpty()) {
+            Backend backend(folder);
+            backend.describe({{"path", folder + "/pipe"}, {"kind", "text"}, {"mime", "text/plain"}});
+            QTRY_VERIFY(QFileInfo::exists(folder + "/reading"));
+            return;
+        }
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray pipe = QFile::encodeName(dir.filePath("pipe"));
+        QCOMPARE(::mkfifo(pipe.constData(), 0600), 0);
+        QProcess quitting;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("FOLIO_TEST_DETAILS_READ", dir.path());
+        quitting.setProcessEnvironment(environment);
+        quitting.setProcessChannelMode(QProcess::MergedChannels);
+        quitting.start(QCoreApplication::applicationFilePath(), {"quittingLetsTheDetailsBeRead"});
+        // It opens for writing only once the other process is reading it.
+        int end = -1;
+        const auto close = qScopeGuard([&] {
+            if (end >= 0)
+                ::close(end);
+        });
+        QTRY_VERIFY((end = ::open(pipe.constData(), O_WRONLY | O_NONBLOCK | O_CLOEXEC)) >= 0);
+        write(dir.filePath("reading"), "");
+        // Its last test done, it waits for the reading.
+        QByteArray output;
+        QTRY_VERIFY((output += quitting.readAll()).contains("Finished testing"));
+        QTest::qWait(200);
+        QVERIFY2(quitting.state() == QProcess::Running, "quit during the reading");
+        ::close(std::exchange(end, -1));
+        QVERIFY(quitting.waitForFinished());
+        QVERIFY2(quitting.exitStatus() == QProcess::NormalExit && quitting.exitCode() == 0,
+                 (output + quitting.readAll()).constData());
+    }
+
+    void quittingStopsAnArchiveListing()
+    {
+        // A listing left behind would run on after Folio. This test runs
+        // itself again, and that process quits during one.
+        const QString folder = qEnvironmentVariable("FOLIO_TEST_ARCHIVE_LISTED");
+        if (!folder.isEmpty()) {
+            Backend backend(folder);
+            backend.describe({{"path", folder + "/a.zip"}, {"kind", "archive"}, {"mime", "application/zip"}});
+            QTRY_VERIFY(QFileInfo::exists(folder + "/pid"));
+            return;
+        }
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        write(dir.filePath("a.zip"), "x");
+        write(dir.filePath("bsdtar"),
+              "#!/bin/sh\necho $$ > \"$FOLIO_TEST_ARCHIVE_LISTED/new\"\n"
+              "mv \"$FOLIO_TEST_ARCHIVE_LISTED/new\" \"$FOLIO_TEST_ARCHIVE_LISTED/pid\"\nexec sleep 10\n");
+        QVERIFY(QFile::setPermissions(dir.filePath("bsdtar"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QProcess quitting;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("FOLIO_TEST_ARCHIVE_LISTED", dir.path());
+        environment.insert("PATH", dir.path() + ':' + environment.value("PATH"));
+        quitting.setProcessEnvironment(environment);
+        quitting.setProcessChannelMode(QProcess::MergedChannels);
+        quitting.start(QCoreApplication::applicationFilePath(), {"quittingStopsAnArchiveListing"});
+        QVERIFY(quitting.waitForFinished());
+        QVERIFY2(quitting.exitStatus() == QProcess::NormalExit && quitting.exitCode() == 0,
+                 quitting.readAll().constData());
+        QFile file(dir.filePath("pid"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const pid_t pid = file.readAll().trimmed().toInt();
+        QVERIFY(pid > 0);
+        const bool running = ::kill(pid, 0) == 0;
+        if (running)
+            ::kill(pid, SIGKILL);
+        QVERIFY2(!running, "the listing was left running");
+    }
+
     void archivesThatCantBeListedSaySo()
     {
         // bsdtar reads a text file as a list of names, then fails.
