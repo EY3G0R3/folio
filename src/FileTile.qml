@@ -151,8 +151,9 @@ Item {
 
     onZoomChanged: {
         tile.dragImage = ""
+        // Once the picture has its new size, which it may not have yet here.
         if (hover.hovered)
-            dragPicture.capture(artBox)
+            Qt.callLater(dragPicture.capture, artBox)
     }
 
     HoverHandler {
