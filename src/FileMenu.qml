@@ -1,12 +1,13 @@
 import QtQuick
+import "Format.js" as Format
 
 // The right-click menu. On an item: Open, Open With (each app that can, and
-// any other that takes a file or a folder), Preview, Rename, Duplicate,
-// Copy, Cut, Paste Into, Copy Path, Compress, Extract (for archives), Make
-// Executable (for one's own files), Burn (for disk images), plugins' own
-// actions for it, Share (whatever plugins offer for it), Pin, Terminal,
-// Trash. On empty space: Undo, Paste, New Folder,
-// Copy Path, Terminal, hidden files. In the trash: Restore, Empty Trash and
+// any other that takes a file or a folder), Size (of a folder, or several
+// items), Preview, Rename, Duplicate, Copy, Cut, Paste Into, Copy Path,
+// Compress, Extract (for archives), Make Executable (for one's own files),
+// Burn (for disk images), plugins' own actions for it, Share (whatever
+// plugins offer for it), Pin, Terminal, Trash. On empty space: Undo, Paste,
+// New Folder, Copy Path, Terminal, hidden files. In the trash: Restore, Empty Trash and
 // Delete…, without the entries that change files or plugins' actions. On a
 // plugin's item: Open, and nothing for files. Entries show their keys, so
 // the menu also teaches the shortcuts.
@@ -66,6 +67,11 @@ FolioMenu {
     property bool canRun: false
     property bool runs: false
 
+    // Whether the Size entry shows: a folder or several items are added up
+    // while the menu's open, and no longer.
+    property bool sized: false
+    onClosed: if (sized) fileOps.stopMeasuring()
+
     // Opens at the pointer (`at`, in the window), or (from the keyboard,
     // Alt+Return) beside the item it's about. When opened via Shift+F10,
     // ignore the Shift key that opened the menu until it is released and
@@ -90,6 +96,9 @@ FolioMenu {
         burnTargets = canBurn ? fileOps.burnTargets(target.path) : []
         canRun = forItem && forFiles && !trashView && fileOps.canSetExecutable(paths)
         runs = canRun && fileOps.executable(paths)
+        if (sized)
+            fileOps.stopMeasuring()
+        sized = forItem && forFiles && targetMime !== "inode/symlink" && (forFolder || forSelection) && fileOps.measure(paths)
         // Submenus (Open With, Share, Burn) show only when they apply.
         // Menu makes their entries itself, so they're set here rather than
         // bound where they're declared. A plugin's own submenus are made
@@ -155,6 +164,18 @@ FolioMenu {
             text: qsTr("Other Application…")
             onTriggered: fileMenu.openWithRequested(fileMenu.target.path, fileMenu.targetMime)
         }
+    }
+    // Counts up while the folder's being read. Choosing it opens Disk Usage
+    // Analyzer on the folder, where that's installed, to see what's in it.
+    FolioMenuItem {
+        readonly property var analyzer: fileMenu.forSelection ? undefined
+                                        : fileMenu.apps.find(app => app.id === "org.gnome.baobab.desktop")
+        shown: fileMenu.sized
+        enabled: !!analyzer
+        text: qsTr("Size")
+        keys: fileMenu.sized ? Format.size(fileOps.measured) + (fileOps.measuring ? "…" : "") : ""
+        tip: analyzer ? analyzer.name : ""
+        onTriggered: fileOps.openWith(fileMenu.target.path, analyzer.id)
     }
     FolioMenuItem {
         shown: fileMenu.forItem && fileMenu.forFiles

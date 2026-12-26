@@ -37,6 +37,10 @@ class FileOps : public QObject {
     // What letting go of the files dragged over a folder would do, "Copy to
     // Pictures" or "Move to Pictures"; empty with no drag over one.
     Q_PROPERTY(QString dropHint READ dropHint NOTIFY dropHintChanged)
+    // What measure() was asked about: the bytes counted so far, and whether
+    // it's still counting.
+    Q_PROPERTY(qint64 measured READ measured NOTIFY measuredChanged)
+    Q_PROPERTY(bool measuring READ measuring NOTIFY measuredChanged)
 
 public:
     explicit FileOps(QObject *parent = nullptr);
@@ -218,6 +222,15 @@ public:
     // Stops the work under way at the next file; what's done stays done.
     // What waits behind it still goes ahead: each is let go of on its own.
     Q_INVOKABLE void cancel();
+
+    // Adds up the files in `paths`, folders and all, in the background,
+    // letting go of any count before it, until it's done or stopMeasuring().
+    // False, counting nothing, for what's on a server, where reading every
+    // folder is slow.
+    Q_INVOKABLE bool measure(const QStringList &paths);
+    Q_INVOKABLE void stopMeasuring();
+    qint64 measured() const { return m_measured; }
+    bool measuring() const { return m_measure != nullptr; }
     // Lets go of the copy or move at `index` of the queue, before it starts.
     Q_INVOKABLE void dequeue(int index);
     // Lets go of every one that waits; the work under way carries on.
@@ -353,6 +366,7 @@ signals:
     void historyChanged();
     void queuedChanged();
     void dropHintChanged();
+    void measuredChanged();
     // A drive mounted at `root` is about to be changed: whatever shows a
     // folder on it leaves.
     void releasing(const QString &root);
@@ -453,6 +467,9 @@ private:
     // The clipboard's cut items, read once each time it changes.
     QSet<QString> m_cut;
     std::shared_ptr<Job> m_job;
+    // The count measure() has under way, and what it's come to.
+    std::shared_ptr<Job> m_measure;
+    qint64 m_measured = 0;
     // The lane this pane's work under way is counted in.
     std::optional<Lane> m_lane;
     // Paths touched by this pane's running job or side deletes, so a delete

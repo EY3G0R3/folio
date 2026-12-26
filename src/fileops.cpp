@@ -1,6 +1,7 @@
 #include "fileops.h"
 #include "disks.h"
 #include "foldermodel.h"
+#include "mounter.h"
 #include "notifications.h"
 #include "previewer.h"
 
@@ -18,6 +19,7 @@
 #include <QStorageInfo>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QUrl>
 #include <QTimer>
 #include <QtConcurrent>
@@ -80,6 +82,8 @@ FileOps::FileOps(QObject *parent) : QObject(parent) {
 }
 
 FileOps::~FileOps() {
+    if (m_measure)
+        m_measure->cancelled = true;
     s_everyone.removeOne(this);
     s_working -= int(m_sideWork.size());
     release();
@@ -557,17 +561,23 @@ static bool renameNoReplace(const QString &from, const QString &to) {
 }
 
 // Total bytes of regular files in `path` (or `path` itself), walking folders
-// without following symlinks and stopping early if `job` is cancelled.
-static qint64 measureBytes(const QString &path, const FileOps::Job *job) {
+// without following symlinks and stopping early if `job` is cancelled. Each
+// file is added to `running` as it's found, for a total shown meanwhile.
+static qint64 measureBytes(const QString &path, const FileOps::Job *job, std::atomic<qint64> *running = nullptr) {
     const QByteArray root = QFile::encodeName(path);
     struct stat st;
     if (::lstat(root.constData(), &st) != 0)
         return 0;
-    if (S_ISREG(st.st_mode))
-        return qMax<qint64>(0, st.st_size);
-    if (!S_ISDIR(st.st_mode))
-        return 0;
     qint64 total = 0;
+    const auto add = [&total, running](qint64 bytes) {
+        total += qMax<qint64>(0, bytes);
+        if (running)
+            *running += qMax<qint64>(0, bytes);
+    };
+    if (S_ISREG(st.st_mode))
+        add(st.st_size);
+    if (!S_ISDIR(st.st_mode))
+        return total;
     QList<QByteArray> stack{root};
     while (!stack.isEmpty()) {
         if (job && job->cancelled)
@@ -594,7 +604,7 @@ static qint64 measureBytes(const QString &path, const FileOps::Job *job) {
             if (::fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) != 0)
                 continue;
             if (S_ISREG(st.st_mode))
-                total += qMax<qint64>(0, st.st_size);
+                add(st.st_size);
             else if (S_ISDIR(st.st_mode))
                 stack << (dirPath.endsWith('/') ? dirPath + name : dirPath + '/' + name);
         }
@@ -1145,6 +1155,58 @@ bool FileOps::runBeside(const QStringList &paths, Work work, Done done) {
 void FileOps::cancel() {
     if (m_job)
         m_job->cancelled = true;
+}
+
+bool FileOps::measure(const QStringList &paths) {
+    stopMeasuring();
+    for (const QString &path : paths)
+        if (path.startsWith(Mounter::root() + '/'))
+            return false;
+    // Threads of its own, so a folder on a dead mount never holds up file
+    // work, and never deleted, so it can't stop Folio quitting either.
+    static QThreadPool *const pool = [] {
+        auto *p = new QThreadPool;
+        p->setMaxThreadCount(4);
+        return p;
+    }();
+    auto job = std::make_shared<Job>();
+    m_measure = job;
+    m_measured = 0;
+    auto *watcher = new QFutureWatcher<void>(this);
+    auto *timer = new QTimer(watcher);
+    connect(timer, &QTimer::timeout, this, [this, job] {
+        if (m_measure != job)
+            return;
+        m_measured = job->bytes;
+        emit measuredChanged();
+    });
+    timer->start(200);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, job] {
+        watcher->deleteLater();
+        if (m_measure != job)
+            return;
+        m_measured = job->bytes;
+        m_measure.reset();
+        emit measuredChanged();
+    });
+    watcher->setFuture(QtConcurrent::run(pool, [paths, job] {
+        // A link on its own is asked about for the folder it leads to; one
+        // among several counts for nothing, as when they're copied.
+        const QStringList roots = paths.size() == 1 ? QStringList{QFileInfo(paths.first()).canonicalFilePath()}
+                                                    : outermost(paths);
+        for (const QString &path : roots)
+            measureBytes(path, job.get(), &job->bytes);
+    }));
+    emit measuredChanged();
+    return true;
+}
+
+void FileOps::stopMeasuring() {
+    if (!m_measure)
+        return;
+    m_measure->cancelled = true;
+    m_measure.reset();
+    emit measuredChanged();
 }
 
 // "Restoring 3 of 120 items…" once there are several, `one` before that.

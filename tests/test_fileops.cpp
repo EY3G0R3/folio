@@ -6142,6 +6142,45 @@ private slots:
         QVERIFY(QFile::exists(clashFrom.filePath("dup.txt")));
         ops.dropClash();
     }
+
+    void measuresFoldersInTheBackground()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("photos/2026"));
+        write(dir.filePath("photos/a.jpg"), QByteArray(4000, 'a'));
+        write(dir.filePath("photos/2026/.b.jpg"), QByteArray(6000, 'b'));
+        write(dir.filePath("notes.txt"), QByteArray(500, 'n'));
+        QVERIFY(QFile::link(dir.filePath("photos"), dir.filePath("photos/loop")));
+        QVERIFY(QFile::link(dir.filePath("photos"), dir.filePath("link")));
+
+        FileOps ops;
+        const auto measured = [&](const QStringList &paths) {
+            if (!ops.measure(paths) || !ops.measuring())
+                return qint64(-1);
+            return QTest::qWaitFor([&] { return !ops.measuring(); }) ? ops.measured() : qint64(-1);
+        };
+        QCOMPARE(measured({dir.filePath("photos")}), qint64(10000));
+        // A link on its own is the folder it leads to.
+        QCOMPARE(measured({dir.filePath("link")}), qint64(10000));
+        // Several are added up, one inside another only once.
+        QCOMPARE(measured({dir.filePath("photos"), dir.filePath("photos/2026"), dir.filePath("notes.txt")}), qint64(10500));
+
+        // Asking about another folder, the first count never shows again.
+        QVERIFY(ops.measure({dir.filePath("photos")}));
+        QCOMPARE(measured({dir.filePath("photos/2026")}), qint64(6000));
+
+        // Stopped, it says nothing more.
+        QVERIFY(ops.measure({dir.filePath("photos")}));
+        ops.stopMeasuring();
+        QVERIFY(!ops.measuring());
+        QSignalSpy changed(&ops, &FileOps::measuredChanged);
+        QTest::qWait(300);
+        QCOMPARE(changed.count(), 0);
+
+        // Nothing on a server is read through for this.
+        QVERIFY(!ops.measure({Mounter::root() + "/sftp:host=x/photos"}));
+        QVERIFY(!ops.measuring());
+    }
 };
 
 QTEST_MAIN(FileOpsTests)

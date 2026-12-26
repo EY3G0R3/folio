@@ -1778,7 +1778,8 @@ private slots:
             undoName: "",
             canPaste: false, shiftHeld: () => false, canBurn: () => false,
             burnTargets: () => [], canSetExecutable: () => false, executable: () => false,
-            canExtract: () => false, openWith: () => {}, defaultAppName: () => "", open: () => {}
+            canExtract: () => false, openWith: () => {}, defaultAppName: () => "", open: () => {},
+            measure: () => false
         }))");
         const QJSValue backend = engine.evaluate("({ path: '/home/x', details: {}, folder: { showHidden: false } })");
         const QJSValue plugins = engine.evaluate("({ actionsFor: () => [] })");
@@ -1856,6 +1857,117 @@ private slots:
         const QVariantList asked = root->property("asked").toList();
         QCOMPARE(asked.value(0).toString(), QString("/home/x/project"));
         QCOMPARE(asked.value(1).toString(), QString("inode/directory"));
+    }
+
+    void fileMenuCountsAFoldersSizeWhileOpen()
+    {
+        QTemporaryDir dir;
+        Theme theme(dir.filePath("theme"));
+        QmlTestHost host;
+        host.engine.rootContext()->setContextProperty("theme", &theme);
+        host.engine.rootContext()->setContextProperty("chooser", static_cast<QObject *>(nullptr));
+        QVERIFY2(host.loadData(R"(
+            import QtQuick
+            Window {
+                id: win
+                width: 480; height: 700; visible: true
+                property var opened: []
+                property bool analyzer: true
+                property QtObject backend: QtObject {
+                    property string path: "/home/x"
+                    property var details: ({})
+                    property var folder: ({ selectedCount: 0, showHidden: false })
+                }
+                property QtObject fileOps: QtObject {
+                    property string undoName: ""
+                    property bool canPaste: false
+                    property real measured: 0
+                    property bool measuring: false
+                    property var asked: []
+                    function measure(paths) { asked = paths; measured = 0; measuring = true; return true }
+                    function stopMeasuring() { measuring = false }
+                    function inTrash(p) { return false }
+                    function appsFor(p, m) {
+                        return win.analyzer ? [{ id: "org.gnome.baobab.desktop", name: "Disk Usage Analyzer", isDefault: false }] : []
+                    }
+                    function openWith(p, id) { win.opened = [p, id] }
+                    function canExtract(ps) { return false }
+                    function canBurn(p) { return false }
+                    function burnTargets(p) { return [] }
+                    function canSetExecutable(ps) { return false }
+                    function executable(ps) { return false }
+                    function defaultAppName(m) { return "" }
+                    function shiftHeld() { return false }
+                }
+                property QtObject plugins: QtObject { function actionsFor(ps) { return [] } }
+                property QtObject places: QtObject {
+                    function isPinned(p) { return false }
+                    function hiddenFromHome(p) { return false }
+                }
+                FileMenu { id: menu }
+                function openMenu(isDir) {
+                    menu.show({ path: "/home/x/item", name: "item", isDir: isDir,
+                                mime: isDir ? "inode/directory" : "text/plain" }, "/home/x")
+                }
+                function closeMenu() { menu.close() }
+                function isOpen() { return menu.visible }
+                function row() {
+                    for (let i = 0; i < menu.count; ++i)
+                        if (menu.itemAt(i) && menu.itemAt(i).text === "Size")
+                            return menu.itemAt(i)
+                    return null
+                }
+                function says() { return row().visible ? row().keys : "hidden" }
+                function count(bytes, more) { fileOps.measured = bytes; fileOps.measuring = more }
+                function choose() { row().triggered() }
+                function chooseable() { return row().enabled }
+            }
+        )", QUrl::fromLocalFile(sourceFolder() + "/FileMenuSizeTest.qml")),
+                 qPrintable(host.lastError));
+        QObject *root = host.root.get();
+        const auto ask = [root](const char *function) {
+            QVariant out;
+            QMetaObject::invokeMethod(root, function, Q_RETURN_ARG(QVariant, out));
+            return out;
+        };
+        const auto run = [root](const char *function, auto... values) {
+            return QMetaObject::invokeMethod(root, function, Q_ARG(QVariant, QVariant(values))...);
+        };
+        auto *ops = root->property("fileOps").value<QObject *>();
+        QVERIFY(ops);
+
+        // The entry follows the count while the menu's open.
+        QVERIFY(run("openMenu", true));
+        QCOMPARE(ops->property("asked").toStringList(), QStringList({"/home/x/item"}));
+        QCOMPARE(ask("says").toString(), QString("0 B…"));
+        QVERIFY(run("count", 1500000, true));
+        QCOMPARE(ask("says").toString(), QString("1.5 MB…"));
+        QVERIFY(run("count", 2500000, false));
+        QCOMPARE(ask("says").toString(), QString("2.5 MB"));
+
+        // Choosing it shows what's in the folder.
+        QVERIFY(ask("chooseable").toBool());
+        QVERIFY(run("choose"));
+        QCOMPARE(root->property("opened").toStringList(), QStringList({"/home/x/item", "org.gnome.baobab.desktop"}));
+
+        QTRY_VERIFY(!ask("isOpen").toBool());
+
+        // Closing the menu stops a count under way.
+        QVERIFY(run("openMenu", true));
+        QVERIFY(ask("isOpen").toBool());
+        QVERIFY(ops->property("measuring").toBool());
+        QVERIFY(run("closeMenu"));
+        QTRY_VERIFY(!ops->property("measuring").toBool());
+
+        // Without the analyzer it only says the size.
+        root->setProperty("analyzer", false);
+        QVERIFY(run("openMenu", true));
+        QVERIFY(!ask("chooseable").toBool());
+        QVERIFY(run("closeMenu"));
+
+        // One file's size is in the views already.
+        QVERIFY(run("openMenu", false));
+        QCOMPARE(ask("says").toString(), QString("hidden"));
     }
 
     void fileMenuFromKeyboardActsOnFullSelection()
@@ -4345,6 +4457,7 @@ private slots:
                             return [{ name: "Plain", id: "plain", isDefault: true }, { name: "Notes", id: "notes", isDefault: false }]
                         return []
                     }
+                    function measure() { return false }
                     function defaultAppName(mime) {
                         win.defaultAppCalls.push(mime === undefined ? "<undefined>" : mime)
                         if (mime === "text/x-shellscript") return "Code"
