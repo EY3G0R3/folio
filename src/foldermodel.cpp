@@ -872,6 +872,8 @@ QString FolderModel::kindForMime(const QString &mime, const QString &extension) 
         {"text/x-nawk", QStringLiteral("code")},
         {"text/x-sed", QStringLiteral("code")},
         {"text/x-gradle", QStringLiteral("code")},
+        // Not in every shared-mime-info release, so its inheritance can't be asked.
+        {"text/x-nix", QStringLiteral("code")},
         {"application/json", QStringLiteral("code")},
         {"application/json5", QStringLiteral("code")},
         {"application/toml", QStringLiteral("code")},
