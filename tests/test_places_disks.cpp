@@ -237,6 +237,42 @@ private slots:
         QCOMPARE(names(places), QStringList({"go", "omarchy", "Work", "work"}));
     }
 
+    void quittingLetsTheMountsBeRead()
+    {
+        // The reading uses static data, which must not go away under it. This
+        // test runs itself again, and that process quits during a reading.
+        const QString marker = qEnvironmentVariable("FOLIO_TEST_MOUNTS_READ");
+        if (!marker.isEmpty()) {
+            struct SlowDisks : FakeDisks {
+                QString marker;
+                QList<Disk> list() override
+                {
+                    QThread::msleep(300);
+                    write(marker, "read");
+                    return {};
+                }
+            };
+            auto slow = std::make_shared<SlowDisks>();
+            slow->marker = marker;
+            Disks::replace(slow);
+            Places places(QFileInfo(marker).path());
+            return;
+        }
+
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        QProcess quitting;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("FOLIO_TEST_MOUNTS_READ", home.filePath("read"));
+        quitting.setProcessEnvironment(environment);
+        quitting.setProcessChannelMode(QProcess::MergedChannels);
+        quitting.start(QCoreApplication::applicationFilePath(), {"quittingLetsTheMountsBeRead"});
+        QVERIFY(quitting.waitForFinished());
+        QVERIFY2(quitting.exitStatus() == QProcess::NormalExit && quitting.exitCode() == 0,
+                 quitting.readAll().constData());
+        QVERIFY(QFileInfo::exists(home.filePath("read")));
+    }
+
     void importingPinsReportsWhenFolioCannotSaveThem()
     {
         QTemporaryDir home;

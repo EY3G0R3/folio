@@ -769,8 +769,13 @@ void Places::refreshDevices() {
     }
     // In a pool that's never torn down: Qt's own waits for its work on the
     // way out, and a filesystem that never answers would then keep Folio
-    // from quitting.
-    static QThreadPool *const pool = new QThreadPool;
+    // from quitting. A reading gets a second to finish, before the static
+    // data it uses is destroyed.
+    static QThreadPool *const pool = [] {
+        static QThreadPool *const p = new QThreadPool;
+        qAddPostRoutine([] { p->waitForDone(1000); });
+        return p;
+    }();
     m_mounts.setFuture(QtConcurrent::run(pool, &Places::readMounts));
 }
 
