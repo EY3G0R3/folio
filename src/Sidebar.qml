@@ -387,6 +387,9 @@ Rectangle {
             border.color: theme.accent
         }
 
+        // Stays hovered while the pointer is over the dismiss button.
+        HoverHandler { id: rowHover }
+
         ItemDrop {
             id: rowDrop
             folder: row.dropPath
@@ -442,7 +445,8 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             implicitWidth: Math.round(28 * theme.textScale)
             implicitHeight: Math.round(28 * theme.textScale)
-            visible: row.dismissText.length > 0 && (row.pointerHovered || pointerHovered || row.keyed)
+            // Not from its own hover, which hiding it would clear.
+            visible: row.dismissText.length > 0 && (rowHover.hovered && InputMode.pointer || row.keyed)
             glyph: "close"
             text: row.dismissText
             onClicked: row.dismissed()

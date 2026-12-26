@@ -8260,6 +8260,13 @@ private slots:
 
         FolioWindowFixture f(home.path(), work, QStringLiteral("columns"), QSize(1100, 640), 3);
         QVERIFY(f.ready);
+        QStringList bindingLoops;
+        QObject::connect(&f.engine, &QQmlEngine::warnings, &f.engine, [&](const QList<QQmlError> &warnings) {
+            for (const QQmlError &warning : warnings) {
+                if (warning.toString().contains("Binding loop"))
+                    bindingLoops << warning.toString();
+            }
+        });
 
         auto rowNamed = [&](QQuickItem *root, const QString &name) -> QQuickItem * {
             return findVisibleItem(root, [&](QQuickItem *it) {
@@ -8353,7 +8360,12 @@ private slots:
         QTRY_VERIFY(pinRow->y() > 0 && sidebarRowNamed("Downloads")->y() > pinRow->y());
         const QPoint dismissPt = dismissBtn->mapToScene(QPointF(dismissBtn->width() / 2, dismissBtn->height() / 2)).toPoint();
         QTest::mouseMove(f.window, dismissPt);
-        QTRY_VERIFY(dismissBtn->isVisible());
+        QTRY_VERIFY(dismissBtn->isVisible() && dismissBtn->property("pointerHovered").toBool());
+        // Moving within the button keeps it shown.
+        QTest::mouseMove(f.window, dismissPt + QPoint(2, 2));
+        QCoreApplication::processEvents();
+        QVERIFY(dismissBtn->isVisible() && dismissBtn->property("pointerHovered").toBool());
+        QTest::mouseMove(f.window, dismissPt);
         QTest::keyClick(f.window, Qt::Key_Down);
         QTRY_VERIFY(!dismissBtn->isVisible());
         QTest::mouseClick(f.window, Qt::LeftButton, {}, dismissPt);
@@ -8383,6 +8395,7 @@ private slots:
         QTRY_VERIFY(backBtn->property("pointerHovered").toBool());
         QTest::keyClick(f.window, Qt::Key_Down);
         QTRY_VERIFY(!backBtn->property("pointerHovered").toBool());
+        QVERIFY2(bindingLoops.isEmpty(), qPrintable(bindingLoops.join('\n')));
     }
 };
 
