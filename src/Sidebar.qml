@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Format.js" as Format
 
-// Home's folders, pinned folders, views, drives and plugins' sections. The one holding the current folder stays lit while you
+// Pinned folders, Home's folders, views, drives and plugins' sections. The one holding the current folder stays lit while you
 // dig into it, so you always know which root you're under.
 Rectangle {
     id: sidebar
@@ -83,9 +83,10 @@ Rectangle {
     // Each plugin section's rows, then the row for its view.
     function sectionRows(section) { return section.view ? section.rows.concat([section.view]) : section.rows }
     readonly property var pluginRows: plugins.sections.reduce((all, section) => all.concat(sectionRows(section)), [])
-    readonly property var rows: [].concat(places.places, places.pinned, places.views, places.devices, pluginRows)
-    readonly property int pinnedAt: places.places.length
-    readonly property int viewsAt: pinnedAt + places.pinned.length
+    readonly property var rows: [].concat(places.pinned, places.places, places.views, places.devices, pluginRows)
+    readonly property int pinnedAt: 0
+    readonly property int homeAt: pinnedAt + places.pinned.length
+    readonly property int viewsAt: homeAt + places.places.length
     readonly property int devicesAt: viewsAt + places.views.length
     readonly property int pluginsAt: devicesAt + places.devices.length
     // Where a plugin section's rows start in `rows`.
@@ -141,21 +142,28 @@ Rectangle {
     // A pinned folder is unpinned, a plugin's item taken off the sidebar.
     Keys.onDeletePressed: {
         const row = rows[cursor]
-        if (cursor >= pinnedAt && cursor < viewsAt)
+        if (cursor >= pinnedAt && cursor < homeAt)
             places.unpin(row.path)
         else if (row && row.forgettable)
             plugins.forget(row.plugin, row.id)
     }
-    // Rows taken away under the keyboard leave it on the last one.
-    onRowsChanged: cursor = Math.max(0, Math.min(cursor, rows.length - 1))
+    // A pin added or taken away moves the rows below it, and the keyboard
+    // with them. Rows taken away under the keyboard leave it on the last one.
+    property int pinsSeen: 0
+    onRowsChanged: {
+        const pins = places.pinned.length
+        const at = cursor >= pinsSeen ? cursor + pins - pinsSeen : cursor
+        pinsSeen = pins
+        cursor = Math.max(0, Math.min(at, rows.length - 1))
+    }
 
     // Alt+⏎ (or the Menu key) on a drive, a folder of Home or Pinned, or
     // Recents opens its menu beside it; the files' menu stands aside for it.
     readonly property var keyedDrive: activeFocus && cursor >= devicesAt && cursor < pluginsAt
                                       ? driveRows.itemAt(cursor - devicesAt) : null
     readonly property var keyedPlace: !activeFocus ? null
-                                    : cursor < pinnedAt ? homeRows.itemAt(cursor)
-                                    : cursor < viewsAt ? pinRows.itemAt(cursor - pinnedAt) : null
+                                    : cursor < homeAt ? pinRows.itemAt(cursor - pinnedAt)
+                                    : cursor < viewsAt ? homeRows.itemAt(cursor - homeAt) : null
     readonly property var keyedView: activeFocus && cursor >= viewsAt && cursor < devicesAt
                                     ? viewRows.itemAt(cursor - viewsAt)
                                     : null
@@ -182,7 +190,7 @@ Rectangle {
         if (keyedDrive)
             showDriveMenu(keyedDrive.modelData, keyedDrive)
         else if (keyedPlace)
-            showPlaceMenu(keyedPlace.modelData, cursor >= pinnedAt, keyedPlace, null,
+            showPlaceMenu(keyedPlace.modelData, cursor < homeAt, keyedPlace, null,
                           event.key === Qt.Key_F10 && !!(event.modifiers & Qt.ShiftModifier))
         else if (keyedView && keyedView.modelData.icon === "recent")
             showRecentMenu(keyedView)
@@ -225,7 +233,7 @@ Rectangle {
         return null
     }
     function movePin(path, destination) {
-        const keepCursor = cursor >= pinnedAt && cursor < viewsAt && rows[cursor]?.path === path
+        const keepCursor = cursor >= pinnedAt && cursor < homeAt && rows[cursor]?.path === path
         if (!places.movePin(path, destination) || !keepCursor)
             return
         const at = places.pinned.findIndex(pin => pin.path === path)
@@ -491,40 +499,12 @@ Rectangle {
             width: sidebar.width - 24
             spacing: 1
 
-            // The section's label is home itself: click it to go there.
+            // Pinned folders from anywhere, kept in Folio's bookmarks.
             SectionLabel {
                 Layout.topMargin: 0
-                text: qsTr("Home")
-                color: sidebar.target.path === places.home ? theme.accent
-                     : homeHover.hovered && InputMode.pointer ? theme.foreground : theme.secondaryForeground
-                Accessible.role: Accessible.Button
-                HoverHandler { id: homeHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: sidebar.go(places.home) }
+                text: qsTr("Pinned")
+                visible: places.pinned.length > 0
             }
-            Repeater {
-                id: homeRows
-                model: places.places
-                PlaceRow {
-                    id: homeRow
-                    required property var modelData
-                    required property int index
-                    rowIndex: index
-                    dropPath: modelData.path
-                    text: modelData.name
-                    glyph: modelData.icon
-                    active: sidebar.activePath === modelData.path
-                    onClicked: sidebar.go(modelData.path)
-                    TapHandler {
-                        acceptedButtons: Qt.RightButton
-                        onTapped: (point) => sidebar.showPlaceMenu(homeRow.modelData, false, null, point.scenePosition)
-                    }
-                }
-            }
-
-            // Pinned folders from anywhere, kept in Folio's bookmarks. While a
-            // folder is dragged over the sidebar, the section shows (even
-            // empty) as the place to drop it.
-            SectionLabel { text: qsTr("Pinned"); visible: places.pinned.length > 0 || sidebar.dragging }
             Repeater {
                 id: pinRows
                 model: places.pinned
@@ -573,8 +553,42 @@ Rectangle {
                     }
                 }
             }
+
+            // The section's label is home itself: click it to go there.
+            SectionLabel {
+                Layout.topMargin: places.pinned.length > 0 ? 21 : 0
+                text: qsTr("Home")
+                color: sidebar.target.path === places.home ? theme.accent
+                     : homeHover.hovered && InputMode.pointer ? theme.foreground : theme.secondaryForeground
+                Accessible.role: Accessible.Button
+                HoverHandler { id: homeHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: sidebar.go(places.home) }
+            }
+            Repeater {
+                id: homeRows
+                model: places.places
+                PlaceRow {
+                    id: homeRow
+                    required property var modelData
+                    required property int index
+                    rowIndex: sidebar.homeAt + index
+                    dropPath: modelData.path
+                    text: modelData.name
+                    glyph: modelData.icon
+                    active: sidebar.activePath === modelData.path
+                    onClicked: sidebar.go(modelData.path)
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: (point) => sidebar.showPlaceMenu(homeRow.modelData, false, null, point.scenePosition)
+                    }
+                }
+            }
+
+            // Where a dragged folder is dropped to pin it. It shows below Home
+            // so that Home's rows stay put under the drag.
             Rectangle {
                 Layout.fillWidth: true
+                Layout.topMargin: 6
                 implicitHeight: Math.max(34, Math.round(28 * theme.textScale), Math.ceil(dropPinLabel.implicitHeight) + 10)
                 visible: sidebar.dragging
                 color: Qt.alpha(theme.accent, pinDrop.containsDrag ? 0.22 : 0.08)

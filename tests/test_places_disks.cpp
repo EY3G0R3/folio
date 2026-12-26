@@ -729,6 +729,7 @@ private slots:
     void sidebarReordersPinsWithMouseAndKeyboard()
     {
         QTemporaryDir home;
+        QVERIFY(QDir(home.path()).mkpath("Work"));
         Places places(home.path());
         for (const char *dir : {"Work/First", "Work/Second", "Work/Third"}) {
             QVERIFY(QDir(home.path()).mkpath(dir));
@@ -805,6 +806,21 @@ private slots:
 
         QTRY_VERIFY(!position("Third").isNull());
         QTRY_VERIFY(position("First").y() < position("Third").y());
+
+        // Pins come before Home, on screen and for the keyboard.
+        QTRY_VERIFY(!position("Work").isNull());
+        QTRY_VERIFY(position("Third").y() < position("Work").y());
+        QVERIFY(QMetaObject::invokeMethod(sidebar, "focusSidebar"));
+        sidebar->setProperty("cursor", 0);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(backend.path(), home.filePath("Work/First"));
+        QVERIFY(QMetaObject::invokeMethod(sidebar, "focusSidebar"));
+        sidebar->setProperty("cursor", places.pinned().size());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(backend.path(), home.filePath("Work"));
+        backend.navigate(home.path());
+        QTRY_COMPARE(backend.path(), home.path());
+
         drag(position("First"), position("Third"), position("Third"));
         QTRY_COMPARE(order(), QStringList({"Second", "Third", "First"}));
         QCOMPARE(backend.path(), home.path());
@@ -1033,7 +1049,7 @@ private slots:
             // 1. Open PlaceMenu (Home & Pinned) and DriveMenu via keyboard (Alt+Return);
             //    verify neither reparents onto the Repeater delegate and both stay in bounds.
             QVERIFY(QMetaObject::invokeMethod(sidebar, "focusSidebar"));
-            sidebar->setProperty("cursor", 0);
+            sidebar->setProperty("cursor", sidebar->property("homeAt").toInt());
             QTest::keyClick(window, Qt::Key_Return, Qt::AltModifier);
             QTRY_VERIFY(placeLoader->property("active").toBool());
             QPointer<QObject> placeMenu = placeLoader->property("item").value<QObject *>();

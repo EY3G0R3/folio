@@ -8232,12 +8232,16 @@ private slots:
         f.places.pin(pinDir);
         QQuickItem *pinRow = nullptr;
         QTRY_VERIFY((pinRow = sidebarRowNamed("gamma")) != nullptr);
+        // The new pin sits above Home; the keyboard stays on its folder.
+        QTRY_VERIFY(sidebarRowNamed("Downloads") && sidebarRowNamed("Downloads")->property("keyed").toBool());
         QQuickItem *dismissBtn = findChildProp(pinRow, "glyph", QStringLiteral("close"));
         QVERIFY(dismissBtn);
+        // Wait for the new row to be laid out under its label before aiming at it.
+        QTRY_VERIFY(pinRow->y() > 0 && sidebarRowNamed("Downloads")->y() > pinRow->y());
         const QPoint dismissPt = dismissBtn->mapToScene(QPointF(dismissBtn->width() / 2, dismissBtn->height() / 2)).toPoint();
         QTest::mouseMove(f.window, dismissPt);
         QTRY_VERIFY(dismissBtn->isVisible());
-        QTest::keyClick(f.window, Qt::Key_Up);
+        QTest::keyClick(f.window, Qt::Key_Down);
         QTRY_VERIFY(!dismissBtn->isVisible());
         QTest::mouseClick(f.window, Qt::LeftButton, {}, dismissPt);
         QTRY_COMPARE(f.backend->path(), pinDir);
