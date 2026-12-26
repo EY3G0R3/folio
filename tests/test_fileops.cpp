@@ -664,16 +664,19 @@ private slots:
     {
         // With one listing thread, the next folder shows in a fraction of the
         // time a big read takes only if the overtaken read stops.
-        QTemporaryDir big, small, other;
+        QTemporaryDir big, small, deep, other;
         for (int i = 0; i < 20000; ++i)
             write(big.filePath(QString("%1.txt").arg(i)), "x");
+        // Folders to go into, as a search only reads the names of files.
+        for (int i = 0; i < 5000; ++i)
+            QDir(deep.path()).mkpath(QString("in/%1").arg(i));
         write(small.filePath("a.txt"), "x");
         write(other.filePath("b.txt"), "x");
         QElapsedTimer timer;
         timer.start();
         FolderModel::list(big.path(), false, "name", nullptr);
         const qint64 listing = timer.restart();
-        FolderModel::search(big.path(), "none", false, "name");
+        FolderModel::search(deep.path(), "none", false, "name");
         const qint64 searching = timer.elapsed();
 
         QThreadPool *pool = &FolderModel::listingPool();
@@ -690,7 +693,7 @@ private slots:
         QVERIFY(loaded.wait(5000));
         QVERIFY(timer.elapsed() < listing / 2);
 
-        model.setPath(big.path());
+        model.setPath(deep.path());
         QVERIFY(loaded.wait(5000));
         model.setQuery("none");
         timer.restart();
