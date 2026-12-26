@@ -1163,10 +1163,12 @@ bool FileOps::measure(const QStringList &paths) {
         if (path.startsWith(Mounter::root() + '/'))
             return false;
     // Threads of its own, so a folder on a dead mount never holds up file
-    // work, and never deleted, so it can't stop Folio quitting either.
+    // work, and never deleted, so it can't stop Folio quitting either: a
+    // count gets a second to stop, before the static data it uses is destroyed.
     static QThreadPool *const pool = [] {
-        auto *p = new QThreadPool;
+        static QThreadPool *const p = new QThreadPool;
         p->setMaxThreadCount(4);
+        qAddPostRoutine([] { p->waitForDone(1000); });
         return p;
     }();
     auto job = std::make_shared<Job>();
