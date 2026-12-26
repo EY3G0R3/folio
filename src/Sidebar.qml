@@ -505,6 +505,7 @@ Rectangle {
 
             // Pinned folders from anywhere, kept in Folio's bookmarks.
             SectionLabel {
+                id: pinnedLabel
                 Layout.topMargin: 0
                 text: qsTr("Pinned")
                 visible: places.pinned.length > 0
@@ -560,6 +561,7 @@ Rectangle {
 
             // The section's label is home itself: click it to go there.
             SectionLabel {
+                id: homeLabel
                 Layout.topMargin: places.pinned.length > 0 ? 21 : 0
                 text: qsTr("Home")
                 color: sidebar.target.path === places.home ? theme.accent
@@ -584,39 +586,6 @@ Rectangle {
                     TapHandler {
                         acceptedButtons: Qt.RightButton
                         onTapped: (point) => sidebar.showPlaceMenu(homeRow.modelData, false, null, point.scenePosition)
-                    }
-                }
-            }
-
-            // Where a dragged folder is dropped to pin it. It shows below Home
-            // so that Home's rows stay put under the drag.
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.topMargin: 6
-                implicitHeight: Math.max(34, Math.round(28 * theme.textScale), Math.ceil(dropPinLabel.implicitHeight) + 10)
-                visible: sidebar.dragging
-                color: Qt.alpha(theme.accent, pinDrop.containsDrag ? 0.22 : 0.08)
-                border.width: pinDrop.containsDrag ? 2 : 1
-                border.color: theme.accent
-                radius: Math.min(4, theme.radius)
-                FolioText {
-                    id: dropPinLabel
-                    anchors.centerIn: parent
-                    text: qsTr("Drop to pin")
-                    color: theme.accent
-                    size: 12
-                }
-                DropArea {
-                    id: pinDrop
-                    anchors.fill: parent
-                    keys: ["text/uri-list"]
-                    onDropped: (drop) => {
-                        for (const path of fileOps.localPaths(drop.urls)) {
-                            const problem = places.pin(path)
-                            if (problem.length > 0)
-                                sidebar.target.showMessage(problem)
-                        }
-                        drop.accept(drop.supportedActions & Qt.LinkAction ? Qt.LinkAction : drop.proposedAction)
                     }
                 }
             }
@@ -748,6 +717,42 @@ Rectangle {
                         statusColor: theme.secondaryForeground
                         onClicked: sidebar.go(section.modelData.view.path)
                     }
+                }
+            }
+        }
+
+        // Where a dragged folder is dropped to pin it. It covers the first
+        // section's label, so that the rows stay put under the drag.
+        Rectangle {
+            readonly property Item label: places.pinned.length > 0 ? pinnedLabel : homeLabel
+            x: column.x
+            y: 4
+            width: column.width
+            // Down to just above the first row, past the label's margin.
+            height: column.y + label.y + label.height + 4 - y
+            visible: sidebar.dragging
+            color: Qt.tint(sidebar.color, Qt.alpha(theme.accent, pinDrop.containsDrag ? 0.22 : 0.08))
+            border.width: pinDrop.containsDrag ? 2 : 1
+            border.color: theme.accent
+            radius: Math.min(4, theme.radius)
+            FolioText {
+                id: dropPinLabel
+                anchors.centerIn: parent
+                text: qsTr("Drop to pin")
+                color: theme.accent
+                size: 12
+            }
+            DropArea {
+                id: pinDrop
+                anchors.fill: parent
+                keys: ["text/uri-list"]
+                onDropped: (drop) => {
+                    for (const path of fileOps.localPaths(drop.urls)) {
+                        const problem = places.pin(path)
+                        if (problem.length > 0)
+                            sidebar.target.showMessage(problem)
+                    }
+                    drop.accept(drop.supportedActions & Qt.LinkAction ? Qt.LinkAction : drop.proposedAction)
                 }
             }
         }

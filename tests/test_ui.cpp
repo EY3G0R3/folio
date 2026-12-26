@@ -8397,6 +8397,79 @@ private slots:
         QTRY_VERIFY(!backBtn->property("pointerHovered").toBool());
         QVERIFY2(bindingLoops.isEmpty(), qPrintable(bindingLoops.join('\n')));
     }
+
+    // The box that pins a dragged folder shows over the sidebar's first
+    // label, above the pins, and no row moves when it appears.
+    void dropToPinBoxSitsAboveTheFirstSection()
+    {
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        QVERIFY(QDir(home.path()).mkpath("Documents"));
+        QVERIFY(QDir(home.path()).mkpath("Work/alpha"));
+        QVERIFY(QDir(home.path()).mkpath("Work/beta"));
+        // No text size of the user's own.
+        const auto configEnv = envGuard("XDG_CONFIG_HOME", home.filePath(".config"));
+
+        FolioWindowFixture f(home.path(), home.filePath("Work"), QStringLiteral("columns"), QSize(1100, 640), 2);
+        QVERIFY(f.ready);
+        const auto withText = [&](const QString &text) {
+            return findVisibleItem(f.sidebar, [&](QQuickItem *it) { return it->property("text").toString() == text; });
+        };
+        const auto top = [&](QQuickItem *it) { return it->mapToItem(f.sidebar, QPointF()).y(); };
+
+        // Pins `folder` by dropping it on the box, with `first` the top row.
+        const auto pinByDrop = [&](const QString &folder, const QString &first) {
+            QQuickItem *row = nullptr;
+            QTRY_VERIFY((row = withText(first)) != nullptr && row->height() > 0 && top(row) > 20);
+            QTRY_VERIFY(top(row) < top(withText("Documents")) || first == "Documents");
+            const qreal rowTop = top(row);
+            const qreal documentsTop = top(withText("Documents"));
+            QVERIFY(!withText("Drop to pin"));
+
+            QMimeData data;
+            data.setUrls({QUrl::fromLocalFile(home.filePath(folder))});
+            const QPointF over = row->mapToScene(QPointF(row->width() / 2, row->height() / 2));
+            QDragEnterEvent enter(over.toPoint(), Qt::CopyAction | Qt::LinkAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QGuiApplication::sendEvent(f.window, &enter);
+            QQuickItem *label = nullptr;
+            QTRY_VERIFY((label = withText("Drop to pin")) != nullptr);
+            QQuickItem *box = label->parentItem();
+            QTRY_VERIFY(box->height() >= label->height() + 4);
+            QVERIFY(top(box) >= 0);
+            QVERIFY(top(box) + box->height() <= rowTop);
+            QTest::qWait(50); // Long enough for a layout, had the box been in one.
+            QCOMPARE(top(row), rowTop);
+            QCOMPARE(top(withText("Documents")), documentsTop);
+
+            const QPointF at = box->mapToScene(QPointF(box->width() / 2, box->height() / 2));
+            QDragMoveEvent move(at.toPoint(), Qt::CopyAction | Qt::LinkAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QGuiApplication::sendEvent(f.window, &move);
+            QDropEvent drop(at, Qt::CopyAction | Qt::LinkAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QGuiApplication::sendEvent(f.window, &drop);
+            QVERIFY(drop.isAccepted());
+            QVERIFY(f.places.isPinned(home.filePath(folder)));
+            QTRY_VERIFY(!withText("Drop to pin"));
+        };
+
+        // With nothing pinned the box covers Home's label, then Pinned's.
+        pinByDrop("Work/alpha", "Documents");
+        if (QTest::currentTestFailed())
+            return;
+        pinByDrop("Work/beta", "alpha");
+        if (QTest::currentTestFailed())
+            return;
+
+        // It still fits above the first row with larger text.
+        const QFont font = QGuiApplication::font();
+        const auto restoreFont = qScopeGuard([&] { QGuiApplication::setFont(font); });
+        QVERIFY(QDir(f.config.path()).mkpath("theme/theme"));
+        write(f.config.filePath("theme/theme/shell.toml"), "[font]\nbase-size = 24\n");
+        f.theme.followSystemFont();
+        QCOMPARE(f.theme.textScale(), 2.0);
+        QTRY_VERIFY(withText("alpha")->height() > 34);
+        QVERIFY(QDir(home.path()).mkpath("Work/gamma"));
+        pinByDrop("Work/gamma", "alpha");
+    }
 };
 
 QTEST_MAIN(UiTests)
