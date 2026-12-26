@@ -1,7 +1,8 @@
 import QtQuick
 
-// A folder springs open when files are held over it: after a second it's
-// shown, so they can be dropped somewhere inside it, as in macOS's Finder.
+// A folder springs open when files are held over it: after three seconds
+// it's shown, so they can be dropped somewhere inside it, as in macOS's
+// Finder. The wait is long so that pausing to aim a drop doesn't open it.
 // Its highlight blinks twice on the way, to show it's about to.
 SequentialAnimation {
     id: spring
@@ -15,7 +16,7 @@ SequentialAnimation {
     running: held
     onStopped: lit = true
 
-    PauseAnimation { duration: 700 }
+    PauseAnimation { duration: 2700 }
     PropertyAction { target: spring; property: "lit"; value: false }
     PauseAnimation { duration: 75 }
     PropertyAction { target: spring; property: "lit"; value: true }

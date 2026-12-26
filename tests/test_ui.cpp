@@ -193,7 +193,7 @@ private slots:
         QTest::newRow("grid") << QString("FileTile");
     }
 
-    // Files held over a folder for a second open it, so they can be
+    // Files held over a folder for three seconds open it, so they can be
     // dropped somewhere inside. Carried off sooner, it stays shut.
     void foldersSpringOpenUnderHeldFiles()
     {
@@ -244,19 +244,19 @@ private slots:
             QVERIFY(enter.isAccepted());
         };
         hold();
-        // Timing test: leave before SpringOpen's 1000 ms animation completes,
+        // Timing test: leave before SpringOpen's 3000 ms animation completes,
         // then wait past the full duration to confirm leaving cancelled it.
         QTest::qWait(300);
         QDragLeaveEvent leave;
         QGuiApplication::sendEvent(window, &leave);
-        QTest::qWait(1200);
+        QTest::qWait(3200);
         QCOMPARE(root->property("opened").toInt(), 0);
 
         hold();
-        // Negative invariant: must not open before SpringOpen's 700 ms pause + blinks elapse.
-        QTest::qWait(600);
+        // Negative invariant: must not open before SpringOpen's 2700 ms pause + blinks elapse.
+        QTest::qWait(2500);
         QCOMPARE(root->property("opened").toInt(), 0);
-        QTRY_COMPARE_WITH_TIMEOUT(root->property("opened").toInt(), 1, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(root->property("opened").toInt(), 1, 3000);
     }
 
     // The folders up the path take dropped files, lighting up under them:
@@ -336,7 +336,7 @@ private slots:
         QTRY_VERIFY(fileOps.busy().isEmpty());
 
         // Held over it, the folder lights up, and stays shut: past the
-        // second a folder in the view springs open after, it's still the
+        // three seconds a folder in the view springs open after, it's still the
         // folder below that's shown.
         QQuickItem *crumb = find(window->contentItem(), home.filePath("one"));
         QVERIFY(crumb);
@@ -349,11 +349,11 @@ private slots:
         QVERIFY(crumb->property("lit").toBool());
         QCOMPARE(fileOps.dropHint(), QStringLiteral("Move to one"));
         // Never asked to open, and never blinking on the way to it, for
-        // the whole of the second and more a folder in the view takes.
+        // the whole of the three seconds and more a folder in the view takes.
         QSignalSpy opened(crumb, SIGNAL(opened()));
         QSignalSpy blinked(crumb, SIGNAL(litChanged()));
         QVERIFY(opened.isValid() && blinked.isValid());
-        QTest::qWait(1300);
+        QTest::qWait(3300);
         QCOMPARE(opened.count(), 0);
         QCOMPARE(blinked.count(), 0);
         QCOMPARE(backend.path(), home.filePath("one/two"));
@@ -483,7 +483,7 @@ private slots:
         QDragEnterEvent enter(at, Qt::CopyAction | Qt::LinkAction, &data, Qt::LeftButton, Qt::NoModifier);
         QGuiApplication::sendEvent(window, &enter);
         QVERIFY(enter.isAccepted());
-        QTRY_COMPARE_WITH_TIMEOUT(backend.path(), folderPath, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(backend.path(), folderPath, 6000);
         QTRY_VERIFY(!backend.folder()->loading());
 
         QQuickItem *folderDrop = nullptr;
